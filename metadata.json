@@ -1,0 +1,6 @@
+{
+  "name": "Weather",
+  "description": "iOS 26 styled dynamic weather experience for Pixel 10 Pro",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

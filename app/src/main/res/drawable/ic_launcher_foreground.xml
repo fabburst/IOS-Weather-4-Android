@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Glowing Sun -->
+    <path
+        android:fillColor="#F6AD55"
+        android:pathData="M54,28 A16,16 0 1,1 53.9,28 Z" />
+    <path
+        android:fillColor="#ECC94B"
+        android:pathData="M54,30 A14,14 0 1,1 53.9,30 Z" />
+    <!-- Sun Rays -->
+    <path
+        android:strokeColor="#ECC94B"
+        android:strokeWidth="3"
+        android:strokeLineCap="round"
+        android:pathData="M54,18 L54,21 M54,63 L54,66 M32,42 L35,42 M73,42 L76,42 M38,26 L41,29 M67,55 L70,58 M38,58 L41,55 M67,29 L70,26" />
+    <!-- Fluffy Glass Cloud -->
+    <path
+        android:fillColor="#E2E8F0"
+        android:pathData="M40,68 C34,68 29,63 29,57 C29,52 33,48 38,47 C40,40 47,35 55,35 C63,35 70,41 71,48 C76,48 80,52 80,58 C80,63 76,68 70,68 Z" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M42,66 C37,66 32,62 32,57 C32,52 36,49 40,48 C42,42 48,38 55,38 C62,38 68,43 69,49 C74,49 77,53 77,58 C77,62 73,66 68,66 Z" />
+</vector>
