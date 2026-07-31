@@ -4,6 +4,8 @@ import com.example.data.api.OpenMeteoService
 import com.example.data.db.SavedCityDao
 import com.example.data.db.SavedCityEntity
 import com.example.data.model.*
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
 import okhttp3.OkHttpClient
 import okhttp3.logging.HttpLoggingInterceptor
@@ -11,6 +13,8 @@ import retrofit2.Retrofit
 import retrofit2.converter.moshi.MoshiConverterFactory
 import java.text.SimpleDateFormat
 import java.util.*
+import kotlin.math.PI
+import kotlin.math.cos
 import kotlin.math.roundToInt
 
 class WeatherRepository(private val savedCityDao: SavedCityDao) {
@@ -29,6 +33,16 @@ class WeatherRepository(private val savedCityDao: SavedCityDao) {
         val client = OkHttpClient.Builder().build()
         Retrofit.Builder()
             .baseUrl("https://geocoding-api.open-meteo.com/")
+            .client(client)
+            .addConverterFactory(MoshiConverterFactory.create())
+            .build()
+            .create(OpenMeteoService::class.java)
+    }
+
+    private val airQualityApi: OpenMeteoService by lazy {
+        val client = OkHttpClient.Builder().build()
+        Retrofit.Builder()
+            .baseUrl("https://air-quality-api.open-meteo.com/")
             .client(client)
             .addConverterFactory(MoshiConverterFactory.create())
             .build()
@@ -56,10 +70,20 @@ class WeatherRepository(private val savedCityDao: SavedCityDao) {
         country: String,
         lat: Double,
         lon: Double
-    ): CityWeather {
-        return try {
-            val response = forecastApi.getWeatherForecast(latitude = lat, longitude = lon)
-            mapResponseToCityWeather(cityId, cityName, country, lat, lon, response)
+    ): CityWeather = coroutineScope {
+        try {
+            val forecastDeferred = async { forecastApi.getWeatherForecast(latitude = lat, longitude = lon) }
+            val aqiDeferred = async {
+                try {
+                    airQualityApi.getAirQuality(latitude = lat, longitude = lon).current?.europeanAqi?.roundToInt()
+                } catch (e: Exception) {
+                    e.printStackTrace()
+                    null
+                }
+            }
+            val response = forecastDeferred.await()
+            val aqi = aqiDeferred.await()
+            mapResponseToCityWeather(cityId, cityName, country, lat, lon, response, aqi)
         } catch (e: Exception) {
             e.printStackTrace()
             getFallbackCityWeather(cityId, cityName, country, lat, lon)
@@ -100,7 +124,8 @@ class WeatherRepository(private val savedCityDao: SavedCityDao) {
         country: String,
         lat: Double,
         lon: Double,
-        res: OpenMeteoResponse
+        res: OpenMeteoResponse,
+        aqiValue: Int?
     ): CityWeather {
         val curr = res.currentWeather
         val code = curr?.weathercode ?: 0
@@ -172,7 +197,9 @@ class WeatherRepository(private val savedCityDao: SavedCityDao) {
         val daysOfWeek = arrayOf("Auj.", "Lun.", "Mar.", "Mer.", "Jeu.", "Ven.", "Sam.", "Dim.")
         val startDayIndex = calendar.get(Calendar.DAY_OF_WEEK) - 1
 
-        for (d in 0 until maxOf(10, dayTimes.size)) {
+        // forecast_days=10 is requested explicitly, so dayTimes should have exactly 10 entries;
+        // bounding on the real array size avoids fabricating days the API never returned.
+        for (d in 0 until minOf(10, dayTimes.size)) {
             val dLabel = if (d == 0) "Aujourd'hui" else daysOfWeek[(startDayIndex + d) % 7]
             val dMax = dayMaxes.getOrNull(d)?.roundToInt() ?: (currentTemp + (d % 3) - 1)
             val dMin = dayMins.getOrNull(d)?.roundToInt() ?: (currentTemp - 4 - (d % 2))
@@ -196,6 +223,10 @@ class WeatherRepository(private val savedCityDao: SavedCityDao) {
         val pressure = hourlyData?.surfacePressure?.firstOrNull()?.roundToInt() ?: 1015
         val humidity = hourlyData?.relativeHumidity2m?.firstOrNull() ?: 62
 
+        val aqiFinal = aqiValue ?: 28
+        val sunriseTimeStr = formatIsoTimeToHm(daily?.sunrise?.firstOrNull()) ?: "06:34"
+        val sunsetTimeStr = formatIsoTimeToHm(daily?.sunset?.firstOrNull()) ?: "21:18"
+
         return CityWeather(
             id = cityId,
             cityName = cityName,
@@ -213,8 +244,8 @@ class WeatherRepository(private val savedCityDao: SavedCityDao) {
             windDirectionDegrees = windDirDeg,
             windDirectionText = windDirText,
             uvIndex = uv,
-            aqiIndex = 28,
-            aqiStatus = "Bon",
+            aqiIndex = aqiFinal,
+            aqiStatus = getAqiStatusText(aqiFinal),
             visibilityKm = visibility,
             pressureHpa = pressure,
             precipitationMm = if (conditionType == WeatherConditionType.LIGHT_RAIN) 1.4 else 0.0,
@@ -222,9 +253,9 @@ class WeatherRepository(private val savedCityDao: SavedCityDao) {
             seasonalAvgTempC = (highTemp + lowTemp) / 2 - 2,
             rainChancePercent = hourlyList.firstOrNull()?.popPercent ?: 0,
             dewPointC = currentTemp - ((100 - humidity) / 5),
-            sunriseTime = "06:34",
-            sunsetTime = "21:18",
-            moonPhase = "Premier croissant (38%)",
+            sunriseTime = sunriseTimeStr,
+            sunsetTime = sunsetTimeStr,
+            moonPhase = calculateMoonPhase(),
             hourlyForecast = hourlyList,
             dailyForecast = dailyList,
             aiSummary = "Temps idéal aujourd'hui. Légère baisse des températures en fin de soirée à ${lowTemp}°C."
@@ -273,6 +304,51 @@ class WeatherRepository(private val savedCityDao: SavedCityDao) {
         val directions = arrayOf("N", "NNE", "NE", "ENE", "E", "ESE", "SE", "SSE", "S", "SSO", "SO", "OSO", "O", "O NO", "NO", "NNO")
         val index = ((deg + 11.25) / 22.5).toInt() % 16
         return directions[index]
+    }
+
+    /** Open-Meteo returns "yyyy-MM-ddTHH:mm" (already localized via timezone=auto); no parsing needed beyond a substring. */
+    private fun formatIsoTimeToHm(isoDateTime: String?): String? {
+        if (isoDateTime.isNullOrBlank()) return null
+        val timePart = isoDateTime.substringAfter('T', "")
+        return timePart.take(5).ifBlank { null }
+    }
+
+    private fun getAqiStatusText(europeanAqi: Int): String {
+        return when {
+            europeanAqi <= 20 -> "Bon"
+            europeanAqi <= 40 -> "Moyen"
+            europeanAqi <= 60 -> "Dégradé"
+            europeanAqi <= 80 -> "Mauvais"
+            europeanAqi <= 100 -> "Très mauvais"
+            else -> "Extrêmement mauvais"
+        }
+    }
+
+    /** Synodic-month approximation (accurate to within ~1 day) anchored on the known new moon of 2000-01-06 18:14 UTC. */
+    private fun calculateMoonPhase(): String {
+        val utc = TimeZone.getTimeZone("UTC")
+        val knownNewMoon = Calendar.getInstance(utc).apply {
+            set(2000, Calendar.JANUARY, 6, 18, 14, 0)
+            set(Calendar.MILLISECOND, 0)
+        }
+        val now = Calendar.getInstance(utc)
+        val diffDays = (now.timeInMillis - knownNewMoon.timeInMillis) / 86_400_000.0
+        val synodicMonth = 29.530588861
+        var phase = (diffDays % synodicMonth) / synodicMonth
+        if (phase < 0) phase += 1.0
+
+        val illumination = ((1 - cos(2 * PI * phase)) / 2 * 100).roundToInt()
+        val phaseName = when {
+            phase < 0.033 || phase >= 0.967 -> "Nouvelle lune"
+            phase < 0.217 -> "Premier croissant"
+            phase < 0.283 -> "Premier quartier"
+            phase < 0.467 -> "Lune gibbeuse croissante"
+            phase < 0.533 -> "Pleine lune"
+            phase < 0.717 -> "Lune gibbeuse décroissante"
+            phase < 0.783 -> "Dernier quartier"
+            else -> "Dernier croissant"
+        }
+        return "$phaseName ($illumination%)"
     }
 
     private fun getFallbackCityWeather(
@@ -340,7 +416,7 @@ class WeatherRepository(private val savedCityDao: SavedCityDao) {
             dewPointC = 12,
             sunriseTime = "06:32",
             sunsetTime = "21:24",
-            moonPhase = "Premier croissant 42%",
+            moonPhase = calculateMoonPhase(),
             hourlyForecast = hourly,
             dailyForecast = daily,
             aiSummary = "Journée très agréable avec un soleil radieux. Parfait pour vos activités en extérieur."

@@ -152,6 +152,16 @@ data class GeocodingResponse(
 )
 
 @JsonClass(generateAdapter = true)
+data class AirQualityResponse(
+    @Json(name = "current") val current: AirQualityCurrent?
+)
+
+@JsonClass(generateAdapter = true)
+data class AirQualityCurrent(
+    @Json(name = "european_aqi") val europeanAqi: Double?
+)
+
+@JsonClass(generateAdapter = true)
 data class GeocodingResult(
     @Json(name = "id") val id: Long,
     @Json(name = "name") val name: String,
