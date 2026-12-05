@@ -21,7 +21,9 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.Updates
 import com.example.data.model.CityWeather
+import com.example.ui.components.UpdatesBurgerMenu
 
 enum class RadarLayer { PRECIPITATION, TEMPERATURE, WIND }
 
@@ -29,6 +31,7 @@ enum class RadarLayer { PRECIPITATION, TEMPERATURE, WIND }
 fun RadarMapScreen(
     weather: CityWeather,
     onBack: () -> Unit,
+    updates: Updates,
     modifier: Modifier = Modifier
 ) {
     var selectedLayer by remember { mutableStateOf(RadarLayer.PRECIPITATION) }
@@ -122,7 +125,7 @@ fun RadarMapScreen(
                 )
             }
 
-            Spacer(modifier = Modifier.width(40.dp))
+            UpdatesBurgerMenu(updates = updates)
         }
 
         // Layer Selector Switcher Pill
