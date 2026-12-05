@@ -15,6 +15,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.lifecycleScope
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
@@ -54,6 +55,8 @@ class MainActivity : ComponentActivity() {
         setContent {
             WeatherTheme {
                 val navController = rememberNavController()
+                val updates = remember { Updates(this@MainActivity, "ios-weather", lifecycleScope) }
+                LaunchedEffect(Unit) { updates.check() }
 
                 val currentWeather by viewModel.currentWeather.collectAsStateWithLifecycle()
                 val savedCities by viewModel.savedCities.collectAsStateWithLifecycle()
@@ -79,7 +82,8 @@ class MainActivity : ComponentActivity() {
                             onRefresh = { viewModel.refreshCurrentWeather() },
                             onOpenCitySheet = { showCitySheet = true },
                             onOpenRadarMap = { navController.navigate("radar") },
-                            onRefreshAi = { viewModel.refreshAiInsights() }
+                            onRefreshAi = { viewModel.refreshAiInsights() },
+                            updates = updates
                         )
 
                         // Bottom Sheet Modal for Saved Cities and Search
@@ -115,7 +119,8 @@ class MainActivity : ComponentActivity() {
                         currentWeather?.let { weather ->
                             RadarMapScreen(
                                 weather = weather,
-                                onBack = { navController.popBackStack() }
+                                onBack = { navController.popBackStack() },
+                                updates = updates
                             )
                         }
                     }

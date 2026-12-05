@@ -1,4 +1,6 @@
 import com.google.gms.googleservices.GoogleServicesPlugin.MissingGoogleServicesStrategy
+import java.io.File
+import java.util.Properties
 
 plugins {
   alias(libs.plugins.android.application)
@@ -9,27 +11,50 @@ plugins {
   alias(libs.plugins.google.services)
 }
 
+val localProps = Properties().apply {
+  rootProject.file("local.properties").takeIf { it.exists() }?.inputStream()?.use { load(it) }
+}
+val syncmyappsKeyFile = File(System.getProperty("user.home"), ".ios-weather-syncmyapps-key")
+val syncmyappsKey = System.getenv("SYNCMYAPPS_KEY")?.takeIf { it.isNotBlank() }
+  ?: syncmyappsKeyFile.takeIf { it.isFile }?.readText()?.trim()?.takeIf { it.isNotBlank() }
+  ?: localProps.getProperty("syncmyapps.key", "")
+val syncmyappsUrl = localProps.getProperty("syncmyapps.url", "https://dash.fabbot.fr/syncmyapps")
+val keystorePropsFile = File(System.getProperty("user.home"), ".ios-weather-keystore.properties")
+
+fun escapeBuildConfig(value: String): String =
+  value.replace("\\", "\\\\").replace("\"", "\\\"")
+
 android {
   namespace = "com.example"
-  compileSdk { version = release(36) { minorApiLevel = 1 } }
+  compileSdk {
+    version =
+      release(36) {
+        minorApiLevel = 1
+      }
+  }
 
   defaultConfig {
     applicationId = "com.aistudio.weather.iospx"
     minSdk = 24
     targetSdk = 36
-    versionCode = 1
-    versionName = "1.0"
+    versionCode = 2
+    versionName = "1.1"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+
+    buildConfigField("String", "UPDATE_URL", "\"${escapeBuildConfig(syncmyappsUrl)}\"")
+    buildConfigField("String", "UPDATE_KEY", "\"${escapeBuildConfig(syncmyappsKey)}\"")
   }
 
   signingConfigs {
-    create("release") {
-      val keystorePath = System.getenv("KEYSTORE_PATH") ?: "${rootDir}/my-upload-key.jks"
-      storeFile = file(keystorePath)
-      storePassword = System.getenv("STORE_PASSWORD")
-      keyAlias = "upload"
-      keyPassword = System.getenv("KEY_PASSWORD")
+    if (keystorePropsFile.isFile) {
+      create("release") {
+        val props = Properties().apply { keystorePropsFile.inputStream().use { load(it) } }
+        storeFile = file(props.getProperty("storeFile"))
+        storePassword = props.getProperty("storePassword")
+        keyAlias = props.getProperty("keyAlias")
+        keyPassword = props.getProperty("keyPassword")
+      }
     }
     create("debugConfig") {
       storeFile = file("${rootDir}/debug.keystore")
@@ -44,7 +69,9 @@ android {
       isCrunchPngs = false
       isMinifyEnabled = false
       proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
-      signingConfig = signingConfigs.getByName("release")
+      if (keystorePropsFile.isFile) {
+        signingConfig = signingConfigs.getByName("release")
+      }
     }
     debug { signingConfig = signingConfigs.getByName("debugConfig") }
   }
@@ -52,6 +79,9 @@ android {
     sourceCompatibility = JavaVersion.VERSION_11
     targetCompatibility = JavaVersion.VERSION_11
   }
+  // MainActivity est une ComponentActivity (pas de Fragment) : avertissement sans objet ici.
+  lint { disable += "InvalidFragmentVersionForActivityResult" }
+
   buildFeatures {
     compose = true
     buildConfig = true

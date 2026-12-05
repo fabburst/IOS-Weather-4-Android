@@ -14,6 +14,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
+import com.example.Updates
 import com.example.data.db.SavedCityEntity
 import com.example.data.model.CityWeather
 import com.example.ui.components.*
@@ -29,18 +30,26 @@ fun WeatherMainScreen(
     onOpenCitySheet: () -> Unit,
     onOpenRadarMap: () -> Unit,
     onRefreshAi: () -> Unit,
+    updates: Updates,
     modifier: Modifier = Modifier
 ) {
     var activeDetailMetric by remember { mutableStateOf<DetailMetricType?>(null) }
 
     if (weather == null) {
-        Box(
-            modifier = modifier
-                .fillMaxSize()
-                .padding(32.dp),
-            contentAlignment = Alignment.Center
-        ) {
-            CircularProgressIndicator(color = Color.White)
+        Box(modifier = modifier.fillMaxSize()) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .statusBarsPadding()
+                    .padding(horizontal = 20.dp, vertical = 12.dp),
+                horizontalArrangement = Arrangement.End
+            ) {
+                UpdatesBurgerMenu(updates = updates)
+            }
+            CircularProgressIndicator(
+                color = Color.White,
+                modifier = Modifier.align(Alignment.Center)
+            )
         }
         return
     }
@@ -55,7 +64,7 @@ fun WeatherMainScreen(
                 .fillMaxSize()
                 .statusBarsPadding()
         ) {
-            // Top Bar Controls (City Sheet Icon + Radar Map Icon)
+            // Top Bar Controls (villes, menu mises à jour, radar)
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -63,21 +72,19 @@ fun WeatherMainScreen(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                // City Manager Trigger Button
                 Surface(
                     onClick = onOpenCitySheet,
                     shape = CircleShape,
                     color = Color.Black.copy(alpha = 0.35f)
                 ) {
                     Icon(
-                        imageVector = Icons.Default.Menu,
+                        imageVector = Icons.Default.FormatListBulleted,
                         contentDescription = "Liste des villes",
                         tint = Color.White,
                         modifier = Modifier.padding(10.dp)
                     )
                 }
 
-                // City Name Center Tag
                 Surface(
                     shape = RoundedCornerShape(20.dp),
                     color = Color.Black.copy(alpha = 0.25f)
@@ -90,18 +97,24 @@ fun WeatherMainScreen(
                     )
                 }
 
-                // Radar Map Trigger Button
-                Surface(
-                    onClick = onOpenRadarMap,
-                    shape = CircleShape,
-                    color = Color.Black.copy(alpha = 0.35f)
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Icon(
-                        imageVector = Icons.Outlined.Map,
-                        contentDescription = "Carte Radar",
-                        tint = Color.White,
-                        modifier = Modifier.padding(10.dp)
-                    )
+                    UpdatesBurgerMenu(updates = updates)
+
+                    Surface(
+                        onClick = onOpenRadarMap,
+                        shape = CircleShape,
+                        color = Color.Black.copy(alpha = 0.35f)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.Map,
+                            contentDescription = "Carte Radar",
+                            tint = Color.White,
+                            modifier = Modifier.padding(10.dp)
+                        )
+                    }
                 }
             }
 
